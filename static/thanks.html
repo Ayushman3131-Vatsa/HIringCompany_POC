@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assessment Submitted — Hiring Company Portal</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <main class="thanks-page">
+      <section class="thanks-card">
+        <div class="thanks-icon" aria-hidden="true">✓</div>
+        <h1>Welcome back! Your SmartMocksy assessment is submitted.</h1>
+        <p>
+          Thank you for completing your interview. Our recruiting team will automatically receive
+          your evaluation scorecard and follow up with next steps.
+        </p>
+
+        <div id="ref-wrapper" class="ref-box hidden">
+          Candidate Reference: <strong id="ref-value" class="mono"></strong>
+        </div>
+
+        <div>
+          <a class="btn btn-primary" href="/">Return to Recruiter Portal (POC)</a>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      (function () {
+        const params = new URLSearchParams(window.location.search);
+        const ref = params.get("ref") || params.get("external_ref_id");
+        if (ref && ref.trim()) {
+          document.getElementById("ref-value").textContent = ref.trim();
+          document.getElementById("ref-wrapper").classList.remove("hidden");
+        }
+      })();
+    </script>
+  </body>
+</html>

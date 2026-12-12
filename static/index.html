@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hiring Company ATS POC — SmartMocksy Integration</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-logo">ATS</div>
+          <div>
+            <h1>Hiring Company Portal (Mini-ATS POC)</h1>
+            <div class="brand-subtitle">
+              SmartMocksy B2B External API &amp; HMAC Webhook Test Harness
+            </div>
+          </div>
+        </div>
+
+        <div class="status-strip">
+          <span id="badge-sm-url" class="badge">SmartMocksy: —</span>
+          <span id="badge-api-key" class="badge">API Key: —</span>
+          <span id="badge-webhook-secret" class="badge">Webhook Secret: —</span>
+          <span id="badge-sse" class="badge badge-warn">
+            <span class="dot"></span>
+            Connecting…
+          </span>
+          <button id="btn-reload-env" class="btn btn-sm" type="button" title="Re-read .env on backend without restarting">
+            Reload .env
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="config-warning-banner" class="alert alert-warn hidden"></div>
+
+      <nav class="tabs" role="tablist">
+        <button
+          class="tab-btn active"
+          role="tab"
+          aria-selected="true"
+          data-tab="assign"
+          type="button"
+        >
+          1. Assign Assessment
+        </button>
+        <button
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-tab="candidates"
+          type="button"
+        >
+          2. Candidates &amp; Live Results
+          <span id="count-candidates" class="tab-count">0</span>
+        </button>
+        <button
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-tab="webhooks"
+          type="button"
+        >
+          3. Live Webhook Inspector
+          <span id="count-webhooks" class="tab-count">0</span>
+        </button>
+      </nav>
+
+      <!-- SCREEN 1: ASSIGN ASSESSMENT -->
+      <section id="panel-assign" class="tab-panel active">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Select Approved SmartMocksy Assessment</h2>
+              <p class="card-desc">
+                Pulled server-side via <code>GET /api/poc/assessments</code> (only approved, unarchived assessments appear).
+              </p>
+            </div>
+            <button id="btn-refresh-assessments" class="btn btn-sm" type="button">
+              Refresh Assessments
+            </button>
+          </div>
+
+          <div id="assessments-error" class="alert alert-error hidden"></div>
+          <div id="assessments-empty" class="alert alert-info hidden">
+            No approved, unarchived assessments were returned by SmartMocksy. Create and
+            <strong>Approve</strong> an assessment in SmartMocksy's <em>Create Assessment</em> tab,
+            then click <strong>Refresh Assessments</strong>.
+          </div>
+
+          <div class="form-field">
+            <label for="assessment-select">Assessment <span class="required">*</span></label>
+            <div class="select-row">
+              <select id="assessment-select" name="assessment_id">
+                <option value="">Loading assessments…</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="assessment-meta" class="meta-chips hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Assign Candidate</h2>
+              <p class="card-desc">
+                Submits via <code>POST /api/poc/invitations</code> with an automatic UUID <code>Idempotency-Key</code>.
+              </p>
+            </div>
+          </div>
+
+          <div id="assign-error" class="alert alert-error hidden"></div>
+
+          <form id="assign-form" novalidate>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="candidate-name">Candidate Name</label>
+                <input
+                  id="candidate-name"
+                  name="candidate_name"
+                  type="text"
+                  placeholder="Priya Sharma"
+                  autocomplete="off"
+                />
+                <span class="field-hint">Pre-fills candidate's SmartMocksy registration screen (editable by candidate).</span>
+              </div>
+
+              <div class="form-field">
+                <label for="candidate-email">Candidate Email <span class="required">*</span></label>
+                <input
+                  id="candidate-email"
+                  name="candidate_email"
+                  type="email"
+                  required
+                  placeholder="priya@example.com"
+                  autocomplete="off"
+                />
+                <span class="field-hint">Locked on the SmartMocksy candidate invitation page.</span>
+              </div>
+
+              <div class="form-field">
+                <label for="external-ref-id">ATS Candidate Ref ID (<code>external_ref_id</code>)</label>
+                <input
+                  id="external-ref-id"
+                  name="external_ref_id"
+                  type="text"
+                  value="CAND-1001"
+                  autocomplete="off"
+                />
+                <span class="field-hint">Auto-generated default; editable to match your internal ATS candidate ID.</span>
+              </div>
+
+              <div class="form-field">
+                <label for="job-req-id">Job Req ID (<code>metadata.job_req_id</code>)</label>
+                <input
+                  id="job-req-id"
+                  name="job_req_id"
+                  type="text"
+                  value="REQ-2026-01"
+                  placeholder="REQ-2026-01"
+                  autocomplete="off"
+                />
+                <span class="field-hint">Stored inside invitation <code>metadata</code> and echoed back on webhooks.</span>
+              </div>
+
+              <div class="form-field">
+                <label for="expiry-hours">Link Validity (hours)</label>
+                <input
+                  id="expiry-hours"
+                  name="expiry_hours"
+                  type="number"
+                  min="1"
+                  step="1"
+                  placeholder="Blank = SmartMocksy default (48)"
+                />
+                <span class="field-hint">Optional override; leave blank to use SmartMocksy's assessment default.</span>
+              </div>
+
+              <div class="form-field">
+                <label for="return-url">Return URL (<code>return_url</code>)</label>
+                <input
+                  id="return-url"
+                  name="return_url"
+                  type="url"
+                  value="http://localhost:4000/thanks?ref=CAND-1001"
+                />
+                <span class="field-hint">Powers the "Return to Company" button on SmartMocksy's completion screen.</span>
+              </div>
+
+              <div class="form-field full">
+                <label class="checkbox-row" for="send-email">
+                  <input id="send-email" name="send_email" type="checkbox" />
+                  <span>
+                    <strong>Send Email via SmartMocksy</strong> (<code>send_email</code>)
+                    <br />
+                    <span class="field-hint">Leave unchecked for quick local testing without SMTP; check to test email dispatch.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button id="btn-submit-invite" class="btn btn-primary" type="submit">
+                Assign Candidate &amp; Generate Invite Link
+              </button>
+              <button id="btn-reset-form" class="btn" type="button">
+                Reset Form
+              </button>
+            </div>
+          </form>
+
+          <!-- RESULT BANNER -->
+          <div id="assign-result" class="result-banner hidden">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+              <strong style="color: var(--success); font-size: 15px;">
+                Invitation Created Successfully
+              </strong>
+              <button id="btn-idempotent-retry" class="btn btn-sm" type="button">
+                Test Idempotent Retry
+              </button>
+            </div>
+
+            <div class="result-grid">
+              <div>
+                <div class="kv-label">Invitation ID</div>
+                <div id="res-invitation-id" class="kv-val mono">—</div>
+              </div>
+              <div>
+                <div class="kv-label">Status</div>
+                <div id="res-status" class="kv-val">—</div>
+              </div>
+              <div>
+                <div class="kv-label">Expires At</div>
+                <div id="res-expires-at" class="kv-val">—</div>
+              </div>
+              <div>
+                <div class="kv-label">Idempotency-Key</div>
+                <div id="res-idempotency-key" class="kv-val mono">—</div>
+              </div>
+            </div>
+
+            <div class="kv-label">Candidate Invite URL (Open in an incognito tab to test the candidate flow)</div>
+            <div class="invite-url-box">
+              <a
+                id="res-invite-url"
+                class="invite-url-link"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                —
+              </a>
+              <button id="btn-copy-res-url" class="btn btn-sm" type="button">Copy Link</button>
+              <a
+                id="btn-open-res-url"
+                class="btn btn-sm btn-primary"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open Invite ↗
+              </a>
+            </div>
+
+            <div id="idempotency-result" class="idempotency-panel hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: ASSIGNED CANDIDATES & LIVE RESULTS -->
+      <section id="panel-candidates" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Assigned Candidates &amp; Live Results</h2>
+              <p class="card-desc">
+                Updates automatically in real time as signed webhooks arrive, or manually via <strong>Sync Status</strong>.
+              </p>
+            </div>
+            <button id="btn-refresh-candidates" class="btn btn-sm" type="button">
+              Refresh Table
+            </button>
+          </div>
+
+          <div class="table-toolbar">
+            <div id="status-filter-pills" class="filter-pills">
+              <button class="filter-pill active" data-filter="all" type="button">All</button>
+              <button class="filter-pill" data-filter="sent" type="button">Sent</button>
+              <button class="filter-pill" data-filter="started" type="button">Started</button>
+              <button class="filter-pill" data-filter="completed" type="button">Completed</button>
+              <button class="filter-pill" data-filter="expired" type="button">Expired</button>
+              <button class="filter-pill" data-filter="cancelled" type="button">Cancelled</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Candidate</th>
+                  <th>Assessment</th>
+                  <th>Invitation ID</th>
+                  <th>Status</th>
+                  <th>Scores (Two-Section Rubric)</th>
+                  <th>Proctoring</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="candidates-tbody">
+                <tr>
+                  <td colspan="7" class="empty-state">
+                    <strong>No candidates assigned yet</strong>
+                    Use the <em>Assign Assessment</em> tab to send your first invitation.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: LIVE WEBHOOK INSPECTOR -->
+      <section id="panel-webhooks" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Live Webhook Inspector</h2>
+              <p class="card-desc">
+                Every inbound <code>POST /webhooks/smartmocksy</code> delivery in reverse chronological order, showing HMAC verification and idempotent deduplication.
+              </p>
+            </div>
+            <button id="btn-refresh-webhooks" class="btn btn-sm" type="button">
+              Refresh Logs
+            </button>
+          </div>
+
+          <div class="webhook-controls">
+            <div class="endpoint-box">
+              <span class="kv-label" style="margin-right: 4px;">Webhook URL:</span>
+              <code id="webhook-endpoint-url">http://localhost:4000/webhooks/smartmocksy</code>
+              <button id="btn-copy-webhook-url" class="btn btn-xs" type="button">Copy URL</button>
+            </div>
+
+            <label class="toggle-label" title="Returns HTTP 500 on /webhooks/smartmocksy so you can test SmartMocksy retry backoff and manual Replay (Scenario #9)">
+              <input id="toggle-sim-500" type="checkbox" />
+              <span>Simulate Webhook 500 Failure (Retry/Replay Test)</span>
+            </label>
+          </div>
+
+          <div id="sim-500-banner" class="alert alert-error hidden">
+            <strong>Simulated Failure Mode Active:</strong> <code>POST /webhooks/smartmocksy</code> is currently returning HTTP <code>500</code> without deduplicating or updating candidates. Turn this off before clicking <strong>Replay</strong> in SmartMocksy.
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Received</th>
+                  <th>Event ID</th>
+                  <th>Event Type</th>
+                  <th>Signature</th>
+                  <th>Processing / Duplicate</th>
+                  <th>Payload</th>
+                </tr>
+              </thead>
+              <tbody id="webhooks-tbody">
+                <tr>
+                  <td colspan="6" class="empty-state">
+                    <strong>No webhook deliveries received yet</strong>
+                    Configure the webhook URL above in SmartMocksy (<code>/recruiter/integrations</code>) and click <strong>Send Test Ping</strong>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- JSON SCORECARD MODAL -->
+    <div id="scorecard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal">
+        <div class="modal-header">
+          <h3 id="scorecard-modal-title">JSON Scorecard</h3>
+          <button id="btn-close-scorecard" class="btn btn-sm" type="button">Close</button>
+        </div>
+        <div id="scorecard-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <script type="module" src="/static/app.js"></script>
+  </body>
+</html>

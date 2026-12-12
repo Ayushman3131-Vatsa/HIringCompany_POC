@@ -1,0 +1,21 @@
+[project]
+name = "hiring-company-ats-poc"
+version = "0.1.0"
+description = "Standalone Hiring Company Portal / Mini-ATS POC integrating with SmartMocksy's B2B External API and Outbound Webhooks."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "httpx>=0.28.0",
+    "python-dotenv>=1.0.1",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
